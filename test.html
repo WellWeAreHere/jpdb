@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>Student Enrollment Form</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet"
+        href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
+
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+
+    <script src="https://login2explore.com/jpdb/resources/js/0.0.4/jpdb-commons.js"></script>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>Student Enrollment Form</h2>
+
+    <form id="studentForm" onsubmit="return false;">
+
+        <div class="form-group">
+            <label for="rollNo">Roll No:</label>
+            <input type="text" class="form-control"
+                id="rollNo"
+                placeholder="Enter Roll Number"
+                onchange="getStudent()" required>
+        </div>
+
+        <div class="form-group">
+            <label for="fullName">Full Name:</label>
+            <input type="text" class="form-control"
+                id="fullName"
+                placeholder="Enter Full Name"
+                required disabled>
+        </div>
+
+        <div class="form-group">
+            <label for="studentClass">Class:</label>
+            <input type="text" class="form-control"
+                id="studentClass"
+                placeholder="Enter Class"
+                required disabled>
+        </div>
+
+        <div class="form-group">
+            <label for="birthDate">Birth Date:</label>
+            <input type="date" class="form-control"
+                id="birthDate" required disabled>
+        </div>
+
+        <div class="form-group">
+            <label for="address">Address:</label>
+            <textarea class="form-control"
+                id="address"
+                placeholder="Enter Address"
+                required disabled></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="enrollmentDate">Enrollment Date:</label>
+            <input type="date" class="form-control"
+                id="enrollmentDate" required disabled>
+        </div>
+
+        <button type="button" class="btn btn-primary"
+            id="saveBtn" onclick="saveStudent()" disabled>
+            Save
+        </button>
+
+        <button type="button" class="btn btn-warning"
+            id="updateBtn" onclick="updateStudent()" disabled>
+            Update
+        </button>
+
+        <button type="button" class="btn btn-default"
+            id="resetBtn" onclick="resetForm()" disabled>
+            Reset
+        </button>
+
+    </form>
+
+</div>
+
+<script>
+
+    // Database configuration
+    var connToken = "90933353|-31949156217989894|90902675";
+    var dbName = "SCHOOL-DB";
+    var relName = "STUDENT-TABLE";
+
+    var baseUrl = "https://api.login2explore.com:5577";
+    var imlUrl = "/api/iml";
+    var irlUrl = "/api/irl";
+
+    // Internal record number
+    var recordNumber = null;
+
+    // Fields other than the primary key
+    var fields = "#fullName, #studentClass, #birthDate, #address, #enrollmentDate";
+
+
+    // Execute database request
+    function executeRequest(request, endpoint) {
+
+        try {
+
+            jQuery.ajaxSetup({async: false});
+
+            return executeCommandAtGivenBaseUrl(
+                request,
+                baseUrl,
+                endpoint
+            );
+
+        } finally {
+
+            jQuery.ajaxSetup({async: true});
+
+        }
+    }
+
+
+    // Reset form to initial state
+    function resetForm() {
+
+        document.getElementById("studentForm").reset();
+
+        recordNumber = null;
+
+        // Enable only primary key field
+        $("#rollNo").prop("disabled", false);
+
+        // Disable remaining fields
+        $(fields).prop("disabled", true);
+
+        // Disable all buttons
+        $("#saveBtn, #updateBtn, #resetBtn")
+            .prop("disabled", true);
+
+        // Move cursor to Roll No
+        $("#rollNo").focus();
+    }
+
+
+    // Check whether student exists
+    function getStudent() {
+
+        var rollNo = $("#rollNo").val().trim();
+
+        if (rollNo === "" || $("#rollNo").prop("disabled")) {
+            return;
+        }
+
+        // Create primary key JSON
+        var key = JSON.stringify({
+            "Roll-No": rollNo
+        });
+
+        try {
+
+            // Generate GET_BY_KEY request
+            var getRequest = createGET_BY_KEYRequest(
+                connToken,
+                dbName,
+                relName,
+                key,
+                false,
+                false
+            );
+
+            // Execute retrieval request
+            var result = executeRequest(getRequest, irlUrl);
+
+            console.log(result);
+
+            // Student already exists
+            if (result.status === 200) {
+
+                var data = typeof result.data === "string"
+                    ? JSON.parse(result.data)
+                    : result.data;
+
+                // Store internal record number
+                recordNumber = data.rec_no;
+
+                var student = data.record;
+
+                // Populate existing student details
+                $("#fullName").val(student["Full-Name"]);
+                $("#studentClass").val(student["Class"]);
+                $("#birthDate").val(student["Birth-Date"]);
+                $("#address").val(student["Address"]);
+                $("#enrollmentDate").val(student["Enrollment-Date"]);
+
+                // Enable Update and Reset buttons
+                $("#updateBtn, #resetBtn")
+                    .prop("disabled", false);
+
+                $("#saveBtn").prop("disabled", true);
+
+            }
+
+            // Student or relation does not exist
+            else if (
+                result.status === 400 &&
+                /not found|does not exist|not exist|no record|no data/i.test(
+                    result.message || ""
+                )
+            ) {
+
+                recordNumber = null;
+
+                // Enable Save and Reset buttons
+                $("#saveBtn, #resetBtn")
+                    .prop("disabled", false);
+
+                $("#updateBtn").prop("disabled", true);
+
+            }
+
+            // Other database errors
+            else {
+
+                alert(JSON.stringify(result));
+                $("#rollNo").focus();
+                return;
+
+            }
+
+            // Disable primary key field
+            $("#rollNo").prop("disabled", true);
+
+            // Enable all remaining fields
+            $(fields).prop("disabled", false);
+
+            // Move cursor to Full Name
+            $("#fullName").focus();
+
+        } catch (error) {
+
+            console.error(error);
+            alert("Retrieval failed: " + error.message);
+
+        }
+    }
+
+
+    // Validate fields and generate JSON
+    function getFormData() {
+
+        if (!document.getElementById("studentForm").reportValidity()) {
+            return "";
+        }
+
+        if ($("#fullName").val().trim() === "") {
+
+            alert("Full Name is required");
+            $("#fullName").focus();
+            return "";
+
+        }
+
+        if ($("#studentClass").val().trim() === "") {
+
+            alert("Class is required");
+            $("#studentClass").focus();
+            return "";
+
+        }
+
+        if ($("#address").val().trim() === "") {
+
+            alert("Address is required");
+            $("#address").focus();
+            return "";
+
+        }
+
+        // Convert input values into JSON
+        return JSON.stringify({
+
+            "Roll-No": $("#rollNo").val().trim(),
+
+            "Full-Name": $("#fullName").val().trim(),
+
+            "Class": $("#studentClass").val().trim(),
+
+            "Birth-Date": $("#birthDate").val(),
+
+            "Address": $("#address").val().trim(),
+
+            "Enrollment-Date": $("#enrollmentDate").val()
+
+        });
+    }
+
+
+    // Save new student
+    function saveStudent() {
+
+        var jsonStr = getFormData();
+
+        if (jsonStr === "") {
+            return;
+        }
+
+        try {
+
+            // Generate PUT request
+            var putRequest = createPUTRequest(
+                connToken,
+                jsonStr,
+                dbName,
+                relName
+            );
+
+            // Execute insertion
+            var result = executeRequest(putRequest, imlUrl);
+
+            console.log(result);
+
+            if (result.status === 200) {
+
+                alert("Student enrolled successfully!");
+                resetForm();
+
+            } else {
+
+                alert(JSON.stringify(result));
+
+            }
+
+        } catch (error) {
+
+            console.error(error);
+            alert("Save failed: " + error.message);
+
+        }
+    }
+
+
+    // Update existing student
+    function updateStudent() {
+
+        var jsonStr = getFormData();
+
+        if (jsonStr === "" || recordNumber === null) {
+            return;
+        }
+
+        try {
+
+            // Generate UPDATE request
+            var updateRequest = createUPDATERecordRequest(
+                connToken,
+                jsonStr,
+                dbName,
+                relName,
+                recordNumber
+            );
+
+            // Execute update
+            var result = executeRequest(updateRequest, imlUrl);
+
+            console.log(result);
+
+            if (result.status === 200) {
+
+                alert("Student details updated successfully!");
+                resetForm();
+
+            } else {
+
+                alert(JSON.stringify(result));
+
+            }
+
+        } catch (error) {
+
+            console.error(error);
+            alert("Update failed: " + error.message);
+
+        }
+    }
+
+
+    // Initialize form on page load
+    $(document).ready(function () {
+
+        resetForm();
+
+        // Retrieve student when Enter is pressed
+        $("#rollNo").on("keydown", function (event) {
+
+            if (event.key === "Enter") {
+
+                event.preventDefault();
+                getStudent();
+
+            }
+
+        });
+
+    });
+
+</script>
+
+</body>
+</html>
